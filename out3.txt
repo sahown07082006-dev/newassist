@@ -1,0 +1,142 @@
+===== passes package headers =====
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt <==
+package dev.minimalide.build.kotlinc
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EclipseStreamArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EdtHeadlessArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/R8CollectionArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/RecordReflectionArtPass.kt <==
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/StringFormattedArtPass.kt <==
+package dev.minimalide.build.kotlinc.passes
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt <==
+package dev.minimalide.build.kotlinc
+
+
+==> build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt <==
+package dev.minimalide.build.kotlinc
+
+===== empty or tiny kt/java files =====
+    21    589 app/src/main/kotlin/dev/minimalide/app/MainActivity.kt
+   131   4612 app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt
+   200   6821 app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonService.kt
+   143   5082 app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt
+     1     34 app/src/main/kotlin/dev/minimalide/app/daemon/ForkedKotlinCompiler.kt
+     1     34 app/src/main/kotlin/dev/minimalide/app/daemon/ForkedR8Support.kt
+    82   3014 app/src/main/kotlin/dev/minimalide/app/installer/ApkInstaller.kt
+    52   1866 app/src/main/kotlin/dev/minimalide/app/installer/ApkExporter.kt
+     1     35 app/src/main/kotlin/dev/minimalide/app/storage/StorageAccess.kt
+   172   6796 app/src/main/kotlin/dev/minimalide/app/ui/create/CreateProjectScreen.kt
+    98   3768 app/src/main/kotlin/dev/minimalide/app/ui/create/CreateProjectViewModel.kt
+   115   3523 app/src/main/kotlin/dev/minimalide/app/ui/design/components/IdeBadges.kt
+    62   2154 app/src/main/kotlin/dev/minimalide/app/ui/design/components/EmptyStateCard.kt
+   158   5472 app/src/main/kotlin/dev/minimalide/app/ui/design/components/IdeButtons.kt
+   230   8595 app/src/main/kotlin/dev/minimalide/app/ui/design/components/IdeCards.kt
+   103   3593 app/src/main/kotlin/dev/minimalide/app/ui/design/components/IdeDialogs.kt
+   186   9194 app/src/main/kotlin/dev/minimalide/app/ui/design/components/IdeIcons.kt
+    91   3564 app/src/main/kotlin/dev/minimalide/app/ui/design/components/IdeScaffold.kt
+   129   5890 app/src/main/kotlin/dev/minimalide/app/ui/design/theme/IdeColorPalette.kt
+    35   1166 app/src/main/kotlin/dev/minimalide/app/ui/design/theme/IdeShapes.kt
+    37   1447 app/src/main/kotlin/dev/minimalide/app/ui/design/theme/IdeTheme.kt
+    19    629 app/src/main/kotlin/dev/minimalide/app/ui/design/theme/IdeMotion.kt
+    29   2590 app/src/main/kotlin/dev/minimalide/app/ui/design/theme/IdeTypography.kt
+    64   2050 app/src/main/kotlin/dev/minimalide/app/ui/design/theme/SyntaxColorScheme.kt
+   136   5498 app/src/main/kotlin/dev/minimalide/app/ui/home/HomeScreen.kt
+    74   2465 app/src/main/kotlin/dev/minimalide/app/ui/home/HomeViewModel.kt
+    82   3282 app/src/main/kotlin/dev/minimalide/app/ui/navigation/MinimalIdeNavHost.kt
+    22    808 app/src/main/kotlin/dev/minimalide/app/ui/navigation/Route.kt
+    87   3677 app/src/main/kotlin/dev/minimalide/app/ui/settings/KeystoreScreen.kt
+    85   3544 app/src/main/kotlin/dev/minimalide/app/ui/settings/SettingsScreen.kt
+   466  16389 app/src/main/kotlin/dev/minimalide/app/ui/workspace/WorkspaceViewModel.kt
+   529  23633 app/src/main/kotlin/dev/minimalide/app/ui/workspace/WorkspaceScreen.kt
+   281  11226 app/src/main/kotlin/dev/minimalide/app/ui/workspace/build/BuildConsoleSheet.kt
+   116   4588 app/src/main/kotlin/dev/minimalide/app/ui/workspace/build/ApkActionDialog.kt
+  1566  64503 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/CodeEditor.kt
+   140   5659 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/CompletionPopup.kt
+   146   6491 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/EditorTabs.kt
+  1046  38272 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/EditorState.kt
+   353  13706 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/FindReplaceBar.kt
+  1612  62101 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/RopeBuffer.kt
+   633  24668 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/SymbolBar.kt
+   911  35953 app/src/main/kotlin/dev/minimalide/app/ui/workspace/editor/SyntaxHighlighter.kt
+   217   8277 app/src/main/kotlin/dev/minimalide/app/ui/workspace/explorer/FileActionDialogs.kt
+   157   6638 app/src/main/kotlin/dev/minimalide/app/ui/workspace/explorer/FileExplorerDrawer.kt
+   287  10682 app/src/main/kotlin/dev/minimalide/app/ui/workspace/explorer/FileTreeNode.kt
+    29    766 ide-engine/src/main/java/dev/minimalide/compat/jdt/CaffeineThreadProbe.java
+    28    899 ide-engine/src/main/java/dev/minimalide/compat/jdt/ClassValue.java
+   126   4045 ide-engine/src/main/java/dev/minimalide/compat/jdt/InputStreamCompat.java
+    22    616 ide-engine/src/main/java/dev/minimalide/compat/jdt/IntrospectorCompat.java
+    74   2199 ide-engine/src/main/java/dev/minimalide/compat/jdt/RuntimeVersion.java
+    30    857 ide-engine/src/main/java/dev/minimalide/compat/jdt/StackWalker.java
+   166   8273 ide-engine/src/main/java/dev/minimalide/compat/jdt/VarHandleCompat.java
+    42   1662 ide-engine/src/main/java/dev/minimalide/compat/psi/FastutilDirectCalls.java
+   106   3394 ide-engine/src/main/kotlin/dev/minimalide/engine/build/Aapt2Runner.kt
+    58   2098 ide-engine/src/main/kotlin/dev/minimalide/engine/build/ApkSigner.kt
+   148   5897 ide-engine/src/main/kotlin/dev/minimalide/engine/build/AndroidBuildPipeline.kt
+    98   3595 ide-engine/src/main/kotlin/dev/minimalide/engine/build/ApkPackager.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/build/BuildLogBus.kt
+    40   1152 ide-engine/src/main/kotlin/dev/minimalide/engine/build/BuildModels.kt
+    46   1346 ide-engine/src/main/kotlin/dev/minimalide/engine/build/D8Dexer.kt
+    61   2121 ide-engine/src/main/kotlin/dev/minimalide/engine/build/KeystoreManager.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/build/ManifestMerger.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/build/R8ForkRunner.kt
+    93   3322 ide-engine/src/main/kotlin/dev/minimalide/engine/build/RClassGenerator.kt
+   125   4743 ide-engine/src/main/kotlin/dev/minimalide/engine/build/ResourceMerger.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/deps/ArtifactFetcher.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/deps/MavenResolver.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/deps/AarExtractor.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/LanguageModels.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/PsiEnvironmentHost.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/index/AndroidResourceIndex.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/index/ClasspathIndex.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/java/JdtAnalyzer.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/java/JdtCompilerRunner.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/java/JdtCompletion.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/kotlin/KotlinAnalyzer.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/kotlin/KotlinCompilerRunner.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/kotlin/KotlinCompletion.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/xml/XmlAnalyzer.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/lang/xml/XmlCompletion.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/model/SdkEnvironment.kt
+    66   1827 ide-engine/src/main/kotlin/dev/minimalide/engine/model/ProjectConfig.kt
+    42   1251 ide-engine/src/main/kotlin/dev/minimalide/engine/model/RecentProjectsStore.kt
+   494  19577 ide-engine/src/main/kotlin/dev/minimalide/engine/project/AndroidTemplates.kt
+    86   3198 ide-engine/src/main/kotlin/dev/minimalide/engine/project/FileOperations.kt
+     0      0 ide-engine/src/main/kotlin/dev/minimalide/engine/project/GradleScriptImporter.kt
+   124   5042 ide-engine/src/main/kotlin/dev/minimalide/engine/project/ProjectManager.kt
+ 13210 512458 total

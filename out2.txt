@@ -1,0 +1,52 @@
+===== CaffeineStripedBufferArtPass.kt (top 20) =====
+package dev.minimalide.build.kotlinc
+
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.Label
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+import org.objectweb.asm.Type
+
+class CaffeineStripedBufferArtPass : ArtPatchPass {
+
+    override val name: String = "caffeine-thread-probe"
+
+    override fun handles(classFqn: String): Boolean = classFqn == TARGET
+
+    override fun visitor(classFqn: String, next: ClassVisitor): ClassVisitor = Rewriter(next)
+
+    private class Rewriter(next: ClassVisitor) : ClassVisitor(Opcodes.ASM9, next) {
+        override fun visitMethod(
+            access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?,
+        ): MethodVisitor? {
+===== PsiEnvironmentHost.kt (top 40) =====
+===== KotlinCompilerRunner.kt (top 40) =====
+===== KotlinAnalyzer.kt (top 40) =====
+===== ForkedKotlinCompiler.kt (top 40) =====
+package dev.minimalide.app.daemon
+===== java-compiler.jar (top 25) =====
+Archive:  art-compat/libs/java-compiler.jar
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+      592  2026-06-10 02:54   javax/lang/model/AnnotatedConstruct.class
+     4723  2026-06-10 00:57   javax/lang/model/SourceVersion.class
+      463  2026-06-10 02:54   javax/lang/model/UnknownEntityException.class
+      384  2026-06-10 02:54   javax/lang/model/element/AnnotationMirror.class
+      457  2026-06-10 02:54   javax/lang/model/element/AnnotationValue.class
+     2320  2026-06-10 02:54   javax/lang/model/element/AnnotationValueVisitor.class
+     1346  2026-06-10 02:54   javax/lang/model/element/Element.class
+     3208  2026-06-10 02:54   javax/lang/model/element/ElementKind.class
+     2360  2026-06-10 02:54   javax/lang/model/element/ElementVisitor.class
+      911  2026-06-10 02:54   javax/lang/model/element/ExecutableElement.class
+      562  2026-06-10 02:54   javax/lang/model/element/Modifier$1.class
+     2185  2026-06-10 02:54   javax/lang/model/element/Modifier.class
+      748  2026-06-10 02:54   javax/lang/model/element/ModuleElement$Directive.class
+     1510  2026-06-10 02:54   javax/lang/model/element/ModuleElement$DirectiveKind.class
+     3039  2026-06-10 02:54   javax/lang/model/element/ModuleElement$DirectiveVisitor.class
+      537  2026-06-10 02:54   javax/lang/model/element/ModuleElement$ExportsDirective.class
+      533  2026-06-10 02:54   javax/lang/model/element/ModuleElement$OpensDirective.class
+      536  2026-06-10 02:54   javax/lang/model/element/ModuleElement$ProvidesDirective.class
+      457  2026-06-10 02:54   javax/lang/model/element/ModuleElement$RequiresDirective.class
+      396  2026-06-10 02:54   javax/lang/model/element/ModuleElement$UsesDirective.class
+     1451  2026-06-10 02:54   javax/lang/model/element/ModuleElement.class
+      264  2026-06-10 02:54   javax/lang/model/element/Name.class

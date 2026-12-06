@@ -1,0 +1,79 @@
+===== references in non-empty files =====
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:28:    lateinit var kotlincHomeDir: File
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:43:        kotlincHomeDir = File(appHomeDir, "kotlinc-home")
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:74:        // 4. Extract kotlinc-resources.zip to kotlinc-home & set system property
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:75:        val markerFile = File(kotlincHomeDir, ".extracted-marker")
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:77:            val tmpZip = File(appHomeDir, "kotlinc-resources.tmp.zip")
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:78:            if (extractAssetToFile("kotlinc-resources.zip", tmpZip)) {
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:79:                unzip(tmpZip, kotlincHomeDir)
+app/src/main/kotlin/dev/minimalide/app/MinimalIdeApplication.kt:84:        System.setProperty("kotlinc.art.home", kotlincHomeDir.absolutePath)
+ide-engine/src/main/kotlin/dev/minimalide/engine/project/AndroidTemplates.kt:85:            "\n    id(\"org.jetbrains.kotlin.plugin.compose\") version \"2.4.20\" apply false"
+ide-engine/src/main/kotlin/dev/minimalide/engine/project/AndroidTemplates.kt:93:                id("org.jetbrains.kotlin.android") version "2.4.20" apply false$composePlugin
+ide-engine/src/main/kotlin/dev/minimalide/engine/project/AndroidTemplates.kt:121:                appendLine("    id(\"org.jetbrains.kotlin.android\")")
+ide-engine/src/main/kotlin/dev/minimalide/engine/project/AndroidTemplates.kt:124:                appendLine("    id(\"org.jetbrains.kotlin.plugin.compose\")")
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:3:import dev.minimalide.build.kotlinc.passes.ClassValueArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:4:import dev.minimalide.build.kotlinc.passes.EclipseStreamArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:5:import dev.minimalide.build.kotlinc.passes.EdtHeadlessArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:6:import dev.minimalide.build.kotlinc.passes.FastJarCleanerArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:7:import dev.minimalide.build.kotlinc.passes.FastutilInterfaceDispatchArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:8:import dev.minimalide.build.kotlinc.passes.IntrospectorArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:9:import dev.minimalide.build.kotlinc.passes.ManagementStubPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:10:import dev.minimalide.build.kotlinc.passes.PathUtilSelfLocatePass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:11:import dev.minimalide.build.kotlinc.passes.R8CollectionArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPatchFactory.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPlugin.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EdtHeadlessArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EdtHeadlessArtPass.kt:11:    override fun handles(classFqn: String): Boolean = classFqn.endsWith("com.intellij.util.ui.EDT")
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EclipseStreamArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:24:            "com.intellij.util.messages.impl.MethodHandleCache",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:25:            "com.intellij.util.ClearableClassValue",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:26:            "com.intellij.util.xmlb.XmlSerializerPropertyCollectorListClassValue",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:27:            "com.intellij.serialization.PropertyCollector",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:28:            "com.intellij.openapi.util.DefaultJDOMExternalizer",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:3:import dev.minimalide.build.kotlinc.ArtPatchPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:40:            "com.intellij.lang.impl.MarkerOptionalData",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:41:            "com.intellij.lang.impl.PsiBuilderImpl\$MyTreeStructure",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:49:            "com.intellij.openapi.util.text.StringUtil",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:50:            "com.intellij.psi.util.PropertyUtilBase",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:51:            "com.intellij.psi.search.searches.ExtensibleQueryFactory",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:52:            "com.intellij.util.ref.GCUtil",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:59:        const val TARGET = "org.jetbrains.kotlin.cli.jvm.compiler.jarfs.FastJarFileSystemKt"
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:20:        "org.jetbrains.kotlin.util.PerformanceManager",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:21:        "org.jetbrains.kotlin.build.report.metrics.BuildMetricsReporterKt",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:22:        "com.intellij.diagnostic.ThreadDumper",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:23:        "com.intellij.openapi.util.LowMemoryWatcherManager",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:24:        "com.intellij.openapi.util.LowMemoryWatcherManager\$2",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:25:        "com.intellij.util.DebugAttachDetectorArgs",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/R8CollectionArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:47:        const val TARGET = "org.jetbrains.kotlin.utils.PathUtil"
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:49:        const val HOME_PROPERTY = "kotlinc.art.home"
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:50:        const val UNSET_DEFAULT = "/nonexistent-kotlinc-home"
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/StringFormattedArtPass.kt:1:package dev.minimalide.build.kotlinc.passes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:67:            "com.intellij.util.concurrency.AtomicFieldUpdater",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:68:            "com.intellij.util.containers.ConcurrentBitSetImpl",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:69:            "com.intellij.concurrency.ConcurrentHashMap",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:70:            "com.intellij.concurrency.ConcurrentIntObjectHashMap",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:71:            "com.intellij.concurrency.ConcurrentLongObjectHashMap",
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:1:package dev.minimalide.build.kotlinc
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:57:        const val TARGET = "com.intellij.util.containers.Unsafe"
+art-compat/src/artShims/java/javax/swing/SwingUtilities.java:1:package javax.swing;
+art-compat/src/artShims/java/jdk/jfr/Category.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/Description.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/Enabled.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/Event.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/EventType.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/FlightRecorder.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/Label.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/Name.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/Registered.java:1:package jdk.jfr;
+art-compat/src/artShims/java/jdk/jfr/StackTrace.java:1:package jdk.jfr;

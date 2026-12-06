@@ -1,0 +1,170 @@
+===== ArtPatchPass.kt =====
+package dev.minimalide.build.kotlinc
+
+import dev.minimalide.build.kotlinc.passes.ClassValueArtPass
+import dev.minimalide.build.kotlinc.passes.EclipseStreamArtPass
+import dev.minimalide.build.kotlinc.passes.EdtHeadlessArtPass
+import dev.minimalide.build.kotlinc.passes.FastJarCleanerArtPass
+import dev.minimalide.build.kotlinc.passes.FastutilInterfaceDispatchArtPass
+import dev.minimalide.build.kotlinc.passes.IntrospectorArtPass
+import dev.minimalide.build.kotlinc.passes.ManagementStubPass
+import dev.minimalide.build.kotlinc.passes.PathUtilSelfLocatePass
+import dev.minimalide.build.kotlinc.passes.R8CollectionArtPass
+import org.objectweb.asm.ClassVisitor
+
+interface ArtPatchPass {
+    val name: String
+    fun handles(classFqn: String): Boolean
+    fun visitor(classFqn: String, next: ClassVisitor): ClassVisitor
+}
+
+object ArtPatchPasses {
+
+    val ALL: List<ArtPatchPass> = listOf(
+        ManagementStubPass(),
+        UnsafeFindTolerantPass(),
+        PathUtilSelfLocatePass(),
+        FastJarCleanerArtPass(),
+        EclipseStreamArtPass(),
+        ClassValueArtPass(),
+        VarHandleArtPass(),
+        IntrospectorArtPass(),
+        EdtHeadlessArtPass(),
+        CaffeineStripedBufferArtPass(),
+        FastutilInterfaceDispatchArtPass(),
+        R8CollectionArtPass(),
+    )
+
+    fun handles(classFqn: String): Boolean = ALL.any { it.handles(classFqn) }
+
+    fun visitorFor(classFqn: String, next: ClassVisitor): ClassVisitor? {
+        var chained = next
+        var any = false
+        for (pass in ALL) {
+            if (pass.handles(classFqn)) {
+                chained = pass.visitor(classFqn, chained)
+                any = true
+            }
+        }
+        return if (any) chained else null
+    }
+}===== build-logic imports =====
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:3:import org.gradle.api.DefaultTask
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:4:import org.gradle.api.file.ConfigurableFileCollection
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:5:import org.gradle.api.file.RegularFileProperty
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:6:import org.gradle.api.tasks.CacheableTask
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:7:import org.gradle.api.tasks.Classpath
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:8:import org.gradle.api.tasks.InputFiles
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:9:import org.gradle.api.tasks.OutputFile
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:10:import org.gradle.api.tasks.PathSensitive
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:11:import org.gradle.api.tasks.PathSensitivity
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:12:import org.gradle.api.tasks.TaskAction
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:13:import org.objectweb.asm.ClassReader
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:14:import org.objectweb.asm.ClassWriter
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:15:import java.util.zip.ZipEntry
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:16:import java.util.zip.ZipFile
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchJarTask.kt:17:import java.util.zip.ZipOutputStream
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:3:import dev.minimalide.build.kotlinc.passes.ClassValueArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:4:import dev.minimalide.build.kotlinc.passes.EclipseStreamArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:5:import dev.minimalide.build.kotlinc.passes.EdtHeadlessArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:6:import dev.minimalide.build.kotlinc.passes.FastJarCleanerArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:7:import dev.minimalide.build.kotlinc.passes.FastutilInterfaceDispatchArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:8:import dev.minimalide.build.kotlinc.passes.IntrospectorArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:9:import dev.minimalide.build.kotlinc.passes.ManagementStubPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:10:import dev.minimalide.build.kotlinc.passes.PathUtilSelfLocatePass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:11:import dev.minimalide.build.kotlinc.passes.R8CollectionArtPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/ArtPatchPass.kt:12:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPatchFactory.kt:3:import com.android.build.api.instrumentation.AsmClassVisitorFactory
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPatchFactory.kt:4:import com.android.build.api.instrumentation.ClassContext
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPatchFactory.kt:5:import com.android.build.api.instrumentation.ClassData
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPatchFactory.kt:6:import com.android.build.api.instrumentation.InstrumentationParameters
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPatchFactory.kt:7:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPlugin.kt:3:import com.android.build.api.instrumentation.FramesComputationMode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPlugin.kt:4:import com.android.build.api.instrumentation.InstrumentationScope
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPlugin.kt:5:import com.android.build.api.variant.AndroidComponentsExtension
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPlugin.kt:6:import org.gradle.api.Plugin
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/KotlincArtPlugin.kt:7:import org.gradle.api.Project
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt:4:import org.objectweb.asm.Label
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt:5:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt:6:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/CaffeineStripedBufferArtPass.kt:7:import org.objectweb.asm.Type
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EdtHeadlessArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EdtHeadlessArtPass.kt:4:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EdtHeadlessArtPass.kt:5:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EclipseStreamArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EclipseStreamArtPass.kt:4:import org.objectweb.asm.Handle
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EclipseStreamArtPass.kt:5:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/EclipseStreamArtPass.kt:6:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:4:import org.objectweb.asm.commons.ClassRemapper
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ClassValueArtPass.kt:5:import org.objectweb.asm.commons.Remapper
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:3:import dev.minimalide.build.kotlinc.ArtPatchPass
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:4:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:5:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastutilInterfaceDispatchArtPass.kt:6:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:4:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/IntrospectorArtPass.kt:5:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:4:import org.objectweb.asm.Handle
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:5:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:6:import org.objectweb.asm.Type
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:7:import org.objectweb.asm.tree.ClassNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:8:import org.objectweb.asm.tree.FieldInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:9:import org.objectweb.asm.tree.InsnList
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:10:import org.objectweb.asm.tree.InsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:11:import org.objectweb.asm.tree.InvokeDynamicInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/FastJarCleanerArtPass.kt:12:import org.objectweb.asm.tree.MethodNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:4:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:5:import org.objectweb.asm.Type
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:6:import org.objectweb.asm.tree.ClassNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:7:import org.objectweb.asm.tree.FieldInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:8:import org.objectweb.asm.tree.InsnList
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:9:import org.objectweb.asm.tree.InsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:10:import org.objectweb.asm.tree.MethodInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:11:import org.objectweb.asm.tree.MethodNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:12:import org.objectweb.asm.tree.TypeInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/ManagementStubPass.kt:13:import org.objectweb.asm.tree.VarInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/R8CollectionArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/R8CollectionArtPass.kt:4:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/R8CollectionArtPass.kt:5:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:4:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:5:import org.objectweb.asm.tree.ClassNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:6:import org.objectweb.asm.tree.InsnList
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:7:import org.objectweb.asm.tree.InsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:8:import org.objectweb.asm.tree.LdcInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:9:import org.objectweb.asm.tree.MethodInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/PathUtilSelfLocatePass.kt:10:import org.objectweb.asm.tree.TypeInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:4:import org.objectweb.asm.Label
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:5:import org.objectweb.asm.MethodVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:6:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/VarHandleArtPass.kt:7:import org.objectweb.asm.Type
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:3:import org.objectweb.asm.ClassVisitor
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:4:import org.objectweb.asm.Opcodes
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:5:import org.objectweb.asm.tree.ClassNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:6:import org.objectweb.asm.tree.InsnList
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:7:import org.objectweb.asm.tree.InsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:8:import org.objectweb.asm.tree.LabelNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:9:import org.objectweb.asm.tree.MethodInsnNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:10:import org.objectweb.asm.tree.TryCatchBlockNode
+build-logic/src/main/kotlin/dev/minimalide/build/kotlinc/passes/UnsafeFindTolerantPass.kt:11:import org.objectweb.asm.tree.VarInsnNode
+===== kotlin-compiler-deps & art-compat usages =====
+===== artShims files =====
+package javax.swing;
+
+public final class SwingUtilities {
+    private SwingUtilities() {}
+    public static boolean isEventDispatchThread() { return false; }
+    public static void invokeLater(Runnable doRun) { doRun.run(); }
+    public static void invokeAndWait(Runnable doRun) { doRun.run(); }
+}===== intellij-coroutines-facade classes (top 20) =====
+Archive:  kotlin-compiler-deps/libs/intellij-coroutines-facade.jar
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+     2961  1980-01-31 22:00   com/intellij/util/IntelliJCoroutinesFacade.class
+---------                     -------
+     2961                     1 file
