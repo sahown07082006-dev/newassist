@@ -1,0 +1,76 @@
+name: Build MinimalAndroidIDE APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Assemble Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # JDK 17: আমাদের সব মডিউল (K2, JDT, AGP, art-compat) Java 17-এ কনফিগার করা
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Accept Android SDK licenses & install API 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      # ReVanced aapt2 বাইনারি ক্যাশ (যাতে বারবার গিটহাব থেকে ফেচ না করতে হয়)
+      - name: Cache native aapt2 binaries
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          key: aapt2-revanced-v1.1.0-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            aapt2-revanced-v1.1.0-
+
+      # CI রানারের 7GB RAM-এর মধ্যে যেন OOM না হয়, তাই মেমোরি লিমিট ফ্ল্যাগ সহ বিল্ড
+      - name: Compile ide-engine & Build Debug APK (with retry)
+        shell: bash
+        run: |
+          GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx4096m -Dorg.gradle.parallel=true"
+          for attempt in 1 2 3; do
+            echo "=== Build attempt $attempt of 3 ==="
+            if ./gradlew :ide-engine:compileKotlin :app:assembleDebug --stacktrace $GRADLE_OPTS; then
+              echo "Build succeeded on attempt $attempt"
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed. Cleaning temporary caches before retry in 20s..."
+              sleep 20
+            fi
+          done
+          echo "Build failed after 3 attempts"
+          exit 1
+
+      # শুধুমাত্র বিল্ড সফল হলে APK আপলোড হবে
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: MinimalAndroidIDE-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

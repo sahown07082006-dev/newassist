@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="workspace-ext" path="minimalide/" />
+    <files-path name="workspace-int" path="minimalide/" />
+    <cache-path name="apk-share" path="apks/" />
+</paths>

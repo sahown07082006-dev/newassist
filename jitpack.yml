@@ -1,0 +1,8 @@
+# Lets https://jitpack.io build this repository and serve its libraries as
+#     com.github.<user>:<repository>:<tag>
+# or, one module at a time, com.github.<user>.<repository>:<module>:<tag>
+jdk:
+  - openjdk17
+install:
+  - chmod +x gradlew
+  - ./gradlew publishToMavenLocal --no-daemon --console=plain
