@@ -362,7 +362,7 @@ fun CodeEditor(
         findMatchingBracketPair(session.doc.chars, session.selection.end)
     }
 
-    val caretGeometryProvider: () -> CaretAnchorInfo? = {
+    val caretGeometryProvider: () -> CursorAnchorInfo? = {
         runCatching {
             val (_, x, top) = caretGeometry(session.selection.min)
             val base = contentInWindow.value

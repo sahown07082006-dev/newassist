@@ -1,5 +1,7 @@
 package dev.minimalide.app.ui.workspace
 
+import androidx.compose.ui.graphics.vector.path
+import dev.minimalide.app.daemon.BuildConsoleState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import dev.minimalide.app.daemon.BuildConsoleState
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -404,13 +408,20 @@ fun WorkspaceScreen(
     }
 
     if (viewModel.showBuildConsole) {
-        BuildConsoleSheet(
-            logs = viewModel.buildLogs,
+    BuildConsoleSheet(
+        state = BuildConsoleState(
             isBuilding = viewModel.isBuilding,
-            onClearLogs = { viewModel.buildLogs.clear() },
-            onDismiss = { viewModel.setBuildConsoleVisible(false) },
-        )
-    }
+            logs = viewModel.buildLogs,
+        ),
+        onDismiss = { viewModel.setBuildConsoleVisible(false) },
+        onNavigateToError = { file, _ ->
+            viewModel.openFile(file.absolutePath)
+            viewModel.setBuildConsoleVisible(false)
+        },
+        onInstallApk = { },
+        onSaveApk = { },
+    )
+}
 }
 
 @Composable

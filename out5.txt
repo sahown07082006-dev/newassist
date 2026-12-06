@@ -1,0 +1,171 @@
+===== BuildConsoleState =====
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt:20:data class BuildConsoleState(
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-21-    val isBuilding: Boolean = false,
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-22-    val currentStep: BuildStep = BuildStep.INITIALIZING,
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-23-    val logs: List<String> = emptyList(),
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-24-    val diagnostics: List<BuildDiagnostic> = emptyList(),
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-25-    val lastApkPath: String? = null,
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-26-    val isSuccess: Boolean? = null,
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-27-    val durationMs: Long = 0L,
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-28-)
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-29-
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-30-class BuildDaemonClient(private val context: Context) {
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-31-
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-32-    private var daemonService: IBuildDaemon? = null
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-33-    private var isBound = false
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-34-
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-35-    private val _consoleState = MutableStateFlow(BuildConsoleState())
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-36-    val consoleState: StateFlow<BuildConsoleState> = _consoleState.asStateFlow()
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-37-
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-38-    private val _onNavigateToFile = MutableSharedFlow<Pair<File, Int>>()
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-39-    val onNavigateToFile: SharedFlow<Pair<File, Int>> = _onNavigateToFile.asSharedFlow()
+app/src/main/kotlin/dev/minimalide/app/daemon/BuildDaemonClient.kt-40-
+===== WorkspaceViewModel build/open methods =====
+74:    fun loadProject(projectPath: String) {
+101:    fun refreshFileTree() {
+116:    fun toggleShowBuildDir() {
+121:    fun toggleDirectory(node: FileNode) {
+130:    fun openFile(filePath: String) {
+165:    fun selectTab(filePath: String) {
+171:    fun requestCloseTab(filePath: String) {
+180:    fun dismissClosePrompt() {
+184:    fun closeTabForce(filePath: String) {
+198:    fun saveAndClosePendingTab() {
+215:    fun saveActiveFile() {
+220:    fun saveAllFiles(onDone: (() -> Unit)? = null) {
+243:    private fun saveTab(tab: EditorTabState) {
+258:    fun openFileDialog(state: FileDialogState) {
+262:    fun dismissFileDialog() {
+266:    fun openNewFileInRoot() {
+271:    fun openNewFolderInRoot() {
+276:    fun createFile(parentDirPath: String, fileName: String) {
+294:    fun createFolder(parentDirPath: String, folderName: String) {
+309:    fun renameEntry(node: FileNode, newName: String) {
+326:    fun deleteEntry(node: FileNode) {
+345:    fun toggleFindReplace() {
+349:    fun closeFindReplace() {
+353:    fun setBuildConsoleVisible(visible: Boolean) {
+357:    fun triggerBuildShell() {
+366:    fun clearBanner() {
+370:    private fun updateTabsAfterRename(oldPath: String, newPath: String, newName: String, isDir: Boolean) {
+384:    private fun buildStarterContent(parentDir: File, fileName: String): String {
+414:    private fun inferPackageFromDir(dir: File): String? {
+427:    private fun collectInitialExpandedPaths(root: FileNode): Set<String> {
+429:        fun walk(node: FileNode, depth: Int) {
+445:    private fun openEntryFileIfFound(tree: FileNode) {
+447:        fun collect(node: FileNode) {
+463:    private fun isProbablyBinary(file: File): Boolean {
+===== BuildConsoleSheet signature =====
+import dev.minimalide.engine.build.BuildDiagnostic
+import dev.minimalide.engine.build.BuildSeverity
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BuildConsoleSheet(
+    state: BuildConsoleState,
+    onDismiss: () -> Unit,
+    onNavigateToError: (File, Int) -> Unit,
+    onInstallApk: (String) -> Unit,
+    onSaveApk: (String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedTab by remember { mutableStateOf(0) } // 0: Steps/Summary, 1: Problems, 2: Raw Logs
+    val logListState = rememberLazyListState()
+
+    LaunchedEffect(state.logs.size) {
+        if (state.logs.isNotEmpty()) {
+            logListState.animateScrollToItem(state.logs.lastIndex)
+        }
+===== EclipseStreamArtPass.kt =====
+package dev.minimalide.build.kotlinc.passes
+
+import dev.minimalide.build.kotlinc.ArtPatchPass
+
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.Handle
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+
+class EclipseStreamArtPass : ArtPatchPass {
+
+    override val name: String = "eclipse-stream-backport"
+
+    override fun handles(classFqn: String): Boolean = PREFIXES.any { classFqn.startsWith(it) }
+
+    override fun visitor(classFqn: String, next: ClassVisitor): ClassVisitor = Rewriter(next)
+
+    private class Rewriter(next: ClassVisitor) : ClassVisitor(Opcodes.ASM9, next) {
+        override fun visitMethod(
+            access: Int,
+            name: String?,
+            descriptor: String?,
+            signature: String?,
+            exceptions: Array<out String>?,
+        ): MethodVisitor {
+            val mv = super.visitMethod(access, name, descriptor, signature, exceptions)
+            return object : MethodVisitor(Opcodes.ASM9, mv) {
+                override fun visitMethodInsn(
+                    opcode: Int,
+                    owner: String,
+                    methodName: String,
+                    methodDescriptor: String,
+                    isInterface: Boolean,
+                ) {
+                    val shim = shimFor(opcode == Opcodes.INVOKESTATIC, owner, methodName, methodDescriptor)
+                    if (shim != null) {
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, SHIM, shim.first, shim.second, false)
+                        return
+                    }
+                    super.visitMethodInsn(opcode, owner, methodName, methodDescriptor, isInterface)
+                }
+
+                override fun visitInvokeDynamicInsn(
+                    callSiteName: String,
+                    callSiteDescriptor: String,
+                    bootstrapMethodHandle: Handle,
+                    vararg bootstrapMethodArguments: Any?,
+                ) {
+                    val remapped = Array(bootstrapMethodArguments.size) { i ->
+                        val argument = bootstrapMethodArguments[i]
+                        if (argument is Handle) shimHandle(argument) else argument
+                    }
+                    super.visitInvokeDynamicInsn(callSiteName, callSiteDescriptor, bootstrapMethodHandle, *remapped)
+                }
+            }
+        }
+
+        private fun shimHandle(handle: Handle): Handle {
+            val shim = shimFor(handle.tag == Opcodes.H_INVOKESTATIC, handle.owner, handle.name, handle.desc)
+                ?: return handle
+            return Handle(Opcodes.H_INVOKESTATIC, SHIM, shim.first, shim.second, false)
+        }
+
+        private fun shimFor(isStatic: Boolean, owner: String, name: String, descriptor: String): Pair<String, String>? =
+            if (isStatic) STATIC["$owner.$name$descriptor"]
+            else if (owner in RECEIVERS) INSTANCE["$name$descriptor"]
+            else null
+    }
+
+    private companion object {
+        val PREFIXES = listOf("org.eclipse.", "com.android.tools.r8.")
+
+        const val INPUT_STREAM = "java/io/InputStream"
+        const val OUTPUT_STREAM = "java/io/OutputStream"
+        const val SHIM = "dev/minimalide/compat/jdt/InputStreamCompat"
+
+        val RECEIVERS = setOf(INPUT_STREAM)
+
+        val INSTANCE = mapOf(
+            "readAllBytes()[B" to ("readAllBytes" to "(L$INPUT_STREAM;)[B"),
+            "readNBytes(I)[B" to ("readNBytes" to "(L$INPUT_STREAM;I)[B"),
+            "readNBytes([BII)I" to ("readNBytes" to "(L$INPUT_STREAM;[BII)I"),
+            "transferTo(L$OUTPUT_STREAM;)J" to ("transferTo" to "(L$INPUT_STREAM;L$OUTPUT_STREAM;)J"),
+        )
+
+        val STATIC = mapOf(
+            "$INPUT_STREAM.nullInputStream()L$INPUT_STREAM;" to ("nullInputStream" to "()L$INPUT_STREAM;"),
+            "$OUTPUT_STREAM.nullOutputStream()L$OUTPUT_STREAM;" to ("nullOutputStream" to "()L$OUTPUT_STREAM;"),
+        )
+    }
+}

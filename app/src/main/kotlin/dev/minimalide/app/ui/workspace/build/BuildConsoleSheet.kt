@@ -211,10 +211,11 @@ private fun ProblemsTab(
         items(diagnostics) { diag ->
             Surface(
                 onClick = {
-                    if (diag.file != null && diag.line > 0) {
-                        onNavigateToError(diag.file, diag.line)
-                    }
-                },
+    val diagFile = diag.file
+    if (diagFile != null && diag.line > 0) {
+        onNavigateToError(diagFile, diag.line)
+    }
+},
                 shape = IdeShapes.ProjectCard,
                 color = if (diag.severity == BuildSeverity.ERROR) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
