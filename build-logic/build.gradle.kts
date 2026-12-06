@@ -18,9 +18,9 @@ kotlin {
 
 dependencies {
     compileOnly("com.android.tools.build:gradle-api:9.2.1")
-    compileOnly("org.ow2.asm:asm:9.7")
-    compileOnly("org.ow2.asm:asm-commons:9.7")
-    compileOnly("org.ow2.asm:asm-tree:9.7")
+    implementation("org.ow2.asm:asm:9.9.1")
+    implementation("org.ow2.asm:asm-commons:9.9.1")
+    implementation("org.ow2.asm:asm-tree:9.9.1")
 }
 
 gradlePlugin {
