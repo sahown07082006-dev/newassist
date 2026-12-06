@@ -26,6 +26,15 @@ dependencies {
     compileOnly("org.ow2.asm:asm-tree:9.7")
 }
 
+gradlePlugin {
+    plugins {
+        create("kotlincArt") {
+            id = "dev.minimalide.kotlinc-art"
+            implementationClass = "dev.minimalide.build.kotlinc.KotlincArtPlugin"
+        }
+    }
+}
+
 publishing {
     publications {
         create<MavenPublication>("maven") {
