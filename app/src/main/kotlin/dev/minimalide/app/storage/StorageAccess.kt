@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.documentfile.provider.DocumentFile
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 
 object StorageAccess {
@@ -30,21 +28,40 @@ object StorageAccess {
     }
 
     fun copyDocumentTreeToLocal(context: Context, treeUri: Uri, destDir: File) {
-        val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return
-        copyDocRecursive(context, rootDoc, destDir)
+        val docId = DocumentsContract.getTreeDocumentId(treeUri) ?: return
+        copyDocRecursive(context, treeUri, docId, destDir)
     }
 
-    private fun copyDocRecursive(context: Context, doc: DocumentFile, targetDir: File) {
+    private fun copyDocRecursive(context: Context, treeUri: Uri, parentDocId: String, targetDir: File) {
         targetDir.mkdirs()
-        for (file in doc.listFiles()) {
-            val name = file.name ?: continue
-            val childTarget = File(targetDir, name)
-            if (file.isDirectory) {
-                copyDocRecursive(context, file, childTarget)
-            } else if (file.isFile) {
-                context.contentResolver.openInputStream(file.uri)?.use { input ->
-                    FileOutputStream(childTarget).use { output ->
-                        input.copyTo(output)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+
+            while (cursor.moveToNext()) {
+                val docId = cursor.getString(idIdx)
+                val name = cursor.getString(nameIdx) ?: continue
+                val mime = cursor.getString(mimeIdx)
+                val childTarget = File(targetDir, name)
+
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    copyDocRecursive(context, treeUri, docId, childTarget)
+                } else {
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    runCatching {
+                        context.contentResolver.openInputStream(docUri)?.use { input ->
+                            FileOutputStream(childTarget).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
                     }
                 }
             }
