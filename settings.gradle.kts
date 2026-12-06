@@ -24,6 +24,5 @@ rootProject.name = "MinimalAndroidIDE"
 include(":app")
 include(":art-compat")
 include(":build-logic")
-include(":buildSrc")
 include(":ide-engine")
 include(":kotlin-compiler-deps")
