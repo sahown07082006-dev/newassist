@@ -1,5 +1,3 @@
-rootProject.name = "MinimalAndroidIDE"
-
 pluginManagement {
     includeBuild("build-logic")
     repositories {
@@ -10,10 +8,23 @@ pluginManagement {
     }
 }
 
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath("org.ow2.asm:asm:9.9.1")
+        classpath("org.ow2.asm:asm-commons:9.9.1")
+        classpath("org.ow2.asm:asm-tree:9.9.1")
+    }
+}
+
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
     id("com.android.settings") version "9.2.1"
 }
+
+rootProject.name = "MinimalAndroidIDE"
 
 android {
     execution {
