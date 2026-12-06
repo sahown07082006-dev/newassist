@@ -1,0 +1,483 @@
+===== OUR: ProjectConfig.kt =====
+package dev.minimalide.engine.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class SourceLanguage(val label: String, val tag: String) {
+    KOTLIN("Kotlin", "KT"),
+    JAVA("Java", "JAVA"),
+}
+
+@Serializable
+enum class TemplateKind(
+    val id: String,
+    val title: String,
+    val description: String,
+    val tag: String,
+    val supportsJava: Boolean,
+    val minSdkFloor: Int,
+) {
+    BASIC_APP(
+        id = "android-basic",
+        title = "Empty Views App",
+        description = "Dependency-free Android Activity + XML layout that builds offline immediately.",
+        tag = "Views",
+        supportsJava = true,
+        minSdkFloor = 21,
+    ),
+    MATERIAL_YOU(
+        id = "android-material3",
+        title = "Material 3 Views App",
+        description = "Material You Dynamic Color theme with AppCompatActivity, CoordinatorLayout & FAB.",
+        tag = "Material 3",
+        supportsJava = true,
+        minSdkFloor = 23,
+    ),
+    JETPACK_COMPOSE(
+        id = "android-compose",
+        title = "Jetpack Compose App",
+        description = "Modern declarative Material 3 Compose UI with edge-to-edge layout.",
+        tag = "Compose",
+        supportsJava = false,
+        minSdkFloor = 23,
+    ),
+}
+
+@Serializable
+data class ProjectConfig(
+    val name: String,
+    val rootPath: String,
+    val packageName: String,
+    val language: SourceLanguage,
+    val template: TemplateKind,
+    val compileSdk: Int = 36,
+    val minSdk: Int = 26,
+    val targetSdk: Int = 36,
+    val composeEnabled: Boolean = template == TemplateKind.JETPACK_COMPOSE,
+    val dependencies: List<String> = emptyList(),
+)
+
+@Serializable
+data class RecentProjectEntry(
+    val name: String,
+    val rootPath: String,
+    val packageName: String,
+    val language: SourceLanguage,
+    val lastOpenedMillis: Long,
+)===== REF: DepsHttp.jvm.kt =====
+package dev.ide.deps.impl
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.Paths
+
+/**
+ * `HttpURLConnection`, which is present on both the JVM and ART, so desktop and device run the same code.
+ *
+ * Redirects are followed by hand rather than through `instanceFollowRedirects`, because the JDK declines to
+ * follow one that changes protocol (http → https, which several mirrors still answer with) and the resulting
+ * 3xx would otherwise reach the caller as an unusable status.
+ */
+actual class DepsHttp actual constructor(
+    private val connectTimeoutMs: Int,
+    private val readTimeoutMs: Int,
+    private val userAgent: String,
+) {
+
+    actual fun get(url: String): HttpReply = request(url) { conn ->
+        HttpReply(status = conn.responseCode, body = conn.inputStream.use { it.readBytes() })
+    }
+
+    actual fun download(
+        url: String,
+        dest: String,
+        onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
+    ): HttpReply = request(url) { conn ->
+        val total = conn.contentLengthLong
+        conn.inputStream.use { input ->
+            Files.newOutputStream(Paths.get(dest)).use { out ->
+                val buf = ByteArray(STREAM_BUFFER)
+                var readTotal = 0L
+                var sinceReport = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    readTotal += n
+                    sinceReport += n
+                    // Throttled so a large jar does not flood the callback: at most one report per step,
+                    // plus a final one so the bar always lands on the true total.
+                    if (sinceReport >= PROGRESS_STEP) { onProgress(readTotal, total); sinceReport = 0L }
+                }
+                onProgress(readTotal, total)
+            }
+        }
+        HttpReply(status = conn.responseCode)
+    }
+
+    /**
+     * Open [url], follow redirects, and hand [onOk] a connection sitting on a 2xx.
+     *
+     * A non-2xx is returned as a status with its error body drained — draining is what lets the socket go
+     * back to the keep-alive pool, so the many parallel fetches against one repository reuse connections
+     * instead of paying a fresh TCP+TLS handshake each. An exception becomes [HttpReply.error]: a request
+     * that never reached a server is not a status the caller can reason about.
+     */
+    private fun request(url: String, onOk: (HttpURLConnection) -> HttpReply): HttpReply = try {
+        var current = url
+        var reply: HttpReply? = null
+        var redirects = 0
+        while (reply == null) {
+            if (redirects++ > MAX_REDIRECTS) throw IOException("too many redirects for $url")
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", userAgent)
+                setRequestProperty("Accept", "*/*")
+            }
+            val code = conn.responseCode
+            when {
+                code in 200..299 -> reply = onOk(conn)
+                code in REDIRECT_CODES -> {
+                    conn.errorStream?.use { it.readBytes() }
+                    val location = conn.getHeaderField("Location")
+                        ?: throw IOException("redirect with no Location for $current")
+                    current = if (location.startsWith("http")) location else URL(URL(current), location).toString()
+                }
+
+                else -> {
+                    conn.errorStream?.use { it.readBytes() }
+                    reply = HttpReply(status = code)
+                }
+            }
+        }
+        reply
+    } catch (e: Throwable) {
+        HttpReply(status = 0, error = e.message ?: e::class.simpleName ?: "I/O failure")
+    }
+
+    private companion object {
+        const val MAX_REDIRECTS = 5
+        const val STREAM_BUFFER = 64 * 1024
+        const val PROGRESS_STEP = 128 * 1024   // report download progress at most once per this many bytes
+        val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+    }
+}
+===== REF: AarExploder.jvm.kt =====
+package dev.ide.deps.impl
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+/**
+ * `java.util.zip`, which both the JVM and ART have.
+ *
+ * Alongside the `classes.jar`, the AAR's `res/`, `assets/`, `jni/`, `AndroidManifest.xml`, `R.txt`,
+ * `proguard.txt` and `baseline-prof.txt` are unpacked into the same exploded dir — so a consumer (the IDE's resource model /
+ * the Android build) finds a library's resources as a `res/` sibling of its `classes.jar`, and its package
+ * name in the sibling manifest, with no further unzip at use time.
+ *
+ * Any `libs/<name>.jar` the AAR carries is folded INTO that `classes.jar` ([mergeLibJars]). An AAR's code is
+ * `classes.jar` plus those jars, and a library is free to keep whole packages in them: Unity Ads ships its
+ * `com.unity3d.scar.adapter.*` classes and the Open Measurement SDK that way. The class root a resolved
+ * library has is one file, which the editor, the compiler and the dexer all read, so merging at this point
+ * is what gets the bundled classes to all three. Left out, the app compiled (nothing in the project names
+ * those classes) and then died on launch with `NoClassDefFoundError` from inside the library.
+ */
+internal actual fun explodeAar(aar: String, dir: String): String? =
+    explode(Paths.get(aar), Paths.get(dir)).toString()
+
+private fun explode(aar: Path, dir: Path): Path {
+    Files.createDirectories(dir)
+    val classesJar = dir.resolve("classes.jar")
+    val marker = dir.resolve(".extracted")
+    // Reuse the exploded dir only when a PRIOR extraction ran with the CURRENT explosion logic — the marker
+    // records its version ([AAR_EXPLODE_VERSION]). Any older marker (an earlier build wrote an empty one, or a
+    // pre-res/pre-manifest format) is treated as stale and re-extracted: such a dir can hold `classes.jar` +
+    // `AndroidManifest.xml` but NO `res/` (the res/assets/jni unpacking was added later), yet still passes
+    // `AndroidLibraries.isExplodedAar` with no res sibling — so a library's `res/` (its `attr`/
+    // `declare-styleable`s) silently never reaches aapt2 and the app fails to link ("attribute … not found",
+    // e.g. AndroidX Navigation's `navGraph`/`startDestination` from the transitive navigation-runtime/-common).
+    if (runCatching { marker.readText().trim() }.getOrNull() == AAR_EXPLODE_VERSION) {
+        // Heal a classes.jar an older build left as a zero-entry zip (resource-only AAR): unusable on ART,
+        // where ZipFile rejects an empty archive. Cheap (central-directory read) and only rewrites the bad ones.
+        if (Files.isRegularFile(classesJar) && !isUsableJar(classesJar)) writeManifestOnlyJar(classesJar)
+        return classesJar
+    }
+
+    var foundClasses = false
+    // `libs/<name>.jar` entries, copied out to scratch files so each can be opened with ZipFile (the same
+    // reason the AAR itself is: a nested jar may hold STORED entries with a data descriptor).
+    val scratch = dir.resolve(".libs-merging")
+    val libJars = ArrayList<Pair<String, Path>>()
+    // Read via ZipFile (random access through the central directory), NOT ZipInputStream. A nested
+    // `classes.jar` is almost always STORED (a jar is already compressed) and an AAR may write STORED
+    // entries with a trailing data descriptor (sizes 0 in the local header) — a shape ZipInputStream, which
+    // trusts local-header sizes, cannot find the boundary of, so it truncates/over-reads the copy. The
+    // resulting `classes.jar` has a central directory that no longer aligns, and the Kotlin compiler's
+    // memory-mapped FastJarFileSystem then reads a local-header signature where the central directory should
+    // be ("IllegalArgumentException: 0: 67324752"). ZipFile reads each entry by its central-directory
+    // size/offset, so the copy is byte-exact regardless of data descriptors or ZIP64.
+    ZipFile(aar.toFile()).use { zf ->
+        val entries = zf.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            if (entry.isDirectory) { continue }
+            val name = entry.name
+            when {
+                name == "classes.jar" -> {
+                    zf.getInputStream(entry).use { Files.copy(it, classesJar, StandardCopyOption.REPLACE_EXISTING) }
+                    foundClasses = true
+                }
+                isBundledLibJar(name) -> {
+                    Files.createDirectories(scratch)
+                    val copy = scratch.resolve("${libJars.size}.jar")
+                    zf.getInputStream(entry).use { Files.copy(it, copy, StandardCopyOption.REPLACE_EXISTING) }
+                    libJars.add(name to copy)
+                }
+                name.startsWith("res/") || name.startsWith("assets/") ||
+                    name.startsWith("jni/") || name == "AndroidManifest.xml" ||
+                    // Baseline Profile rules: a release build compiles them into the app's profile.
+                    name == "baseline-prof.txt" ||
+                    // The library's symbol table: the R class a consumer generates for it holds exactly these.
+                    name == "R.txt" ||
+                    // The library's keep rules for whoever shrinks an app that uses it. Left behind, a minified
+                    // build ran R8 without them and could strip what the library reaches by reflection.
+                    name == "proguard.txt" -> {
+                    val target = dir.resolve(name).normalize()
+                    if (target.startsWith(dir)) { // zip-slip guard
+                        Files.createDirectories(target.parent)
+                        zf.getInputStream(entry).use { Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING) }
+                    }
+                }
+            }
+        }
+    }
+    // Code-free AAR → a classes.jar with a single manifest entry (see [writeManifestOnlyJar]). Two shapes
+    // land here: no `classes.jar` entry at all (a resource-only AAR), and the one that used to slip
+    // through, an AAR that SHIPS a zero-entry `classes.jar`, as `com.onesignal:OneSignal` does for its
+    // dependency-only umbrella module. Copying that verbatim puts a 22-byte empty archive on the classpath,
+    // which ART's ZipFile rejects outright ("No entries"), so validate what was copied, not just that it existed.
+    if (!foundClasses || !isUsableJar(classesJar)) writeManifestOnlyJar(classesJar)
+    if (libJars.isNotEmpty()) {
+        // By entry name, so the merged jar does not depend on the order the AAR happened to list them in.
+        mergeLibJars(classesJar, libJars.sortedBy { it.first }.map { it.second })
+        libJars.forEach { Files.deleteIfExists(it.second) }
+        Files.deleteIfExists(scratch)
+    }
+    marker.writeText(AAR_EXPLODE_VERSION)
+    return classesJar
+}
+
+/** A jar directly under the AAR's `libs/`: the only place besides `classes.jar` an AAR keeps code. */
+private fun isBundledLibJar(name: String): Boolean =
+    name.startsWith("libs/") && name.endsWith(".jar", ignoreCase = true) && name.indexOf('/', "libs/".length) < 0
+
+/**
+ * Rewrite [classesJar] as itself plus every entry of [libs], in that order.
+ *
+ * The first copy of a name wins, so `classes.jar` keeps precedence over a bundled jar and a second
+ * `META-INF/MANIFEST.MF` is simply dropped. Two kinds of entry are not first-wins:
+ *
+ *  - `META-INF/services/` files are concatenated. Each jar lists its own providers under the same name, and
+ *    keeping one file would silently unregister the others.
+ *  - Signature files are left out. They sign the jar they came from, entry by entry, and that jar no longer
+ *    exists as such; a verifier would read the result as a tampered archive.
+ *
+ * A bundled jar that will not open (ART rejects a zero-entry one) contributes nothing, which is what it
+ * held. Written beside the target and moved over it, so a crash mid-merge leaves the plain `classes.jar`
+ * and no marker, and the next resolve starts again.
+ */
+private fun mergeLibJars(classesJar: Path, libs: List<Path>) {
+    val merged = classesJar.resolveSibling("classes.jar.merging")
+    val seen = HashSet<String>()
+    val services = LinkedHashMap<String, StringBuilder>()
+    ZipOutputStream(Files.newOutputStream(merged)).use { out ->
+        for (jar in listOf(classesJar) + libs) {
+            val zf = runCatching { ZipFile(jar.toFile()) }.getOrNull() ?: continue
+            zf.use {
+                val entries = zf.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val name = entry.name
+                    if (entry.isDirectory || isSignatureFile(name)) continue
+                    if (name.startsWith("META-INF/services/")) {
+                        val text = zf.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }
+                        services.getOrPut(name) { StringBuilder() }.append(text.trimEnd()).append('\n')
+                        continue
+                    }
+                    if (!seen.add(name)) continue
+                    // The source entry's own time, so the same AAR merges to the same entries everywhere.
+                    out.putNextEntry(ZipEntry(name).apply { if (entry.time != -1L) time = entry.time })
+                    zf.getInputStream(entry).use { it.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+        }
+        for ((name, text) in services) {
+            if (!seen.add(name)) continue
+            out.putNextEntry(ZipEntry(name).apply { time = 0L })
+            out.write(text.toString().toByteArray(Charsets.UTF_8))
+            out.closeEntry()
+        }
+    }
+    Files.move(merged, classesJar, StandardCopyOption.REPLACE_EXISTING)
+}
+
+private fun isSignatureFile(name: String): Boolean {
+    if (!name.startsWith("META-INF/") || name.indexOf('/', "META-INF/".length) >= 0) return false
+    val upper = name.uppercase()
+    return upper.endsWith(".SF") || upper.endsWith(".DSA") || upper.endsWith(".RSA") || upper.endsWith(".EC")
+}
+
+/** Whether [jar] opens as a zip with at least one entry. ART's ZipFile throws `ZipException: No entries`
+ *  on a zero-entry archive, so this also returns false for the empty jars older builds produced. */
+private fun isUsableJar(jar: Path): Boolean =
+    runCatching { ZipFile(jar.toFile()).use { it.entries().hasMoreElements() } }.getOrDefault(false)
+
+/** Write a NON-EMPTY but class-free `classes.jar` (a single `META-INF/MANIFEST.MF`). A zero-entry archive
+ *  is unusable on ART — both `ZipOutputStream.close` and `ZipFile.<init>` throw `ZipException: No entries`,
+ *  and the dexer/editor open this jar — so a resource-only AAR needs one benign entry. Dexes to no classes. */
+private fun writeManifestOnlyJar(jar: Path) = ZipOutputStream(Files.newOutputStream(jar)).use { zos ->
+    zos.putNextEntry(ZipEntry("META-INF/MANIFEST.MF"))
+    zos.write("Manifest-Version: 1.0\r\n\r\n".toByteArray(Charsets.UTF_8))
+    zos.closeEntry()
+}
+===== REF: ArtifactFetcher.kt =====
+package dev.ide.deps.impl
+
+import dev.ide.platform.writeFileAtomically
+
+/**
+ * The single injectable I/O seam of the resolver: fetch the bytes at an absolute [url] (a `.pom`,
+ * `.jar`, `.aar`, or a search endpoint), or return null when the resource does not exist (HTTP 404 /
+ * a repo that doesn't carry it). Implementations should return null — not throw — for "not found", so
+ * the resolver can fall through to the next repository; throwing is reserved for genuine I/O failures.
+ *
+ * Production wires [HttpArtifactFetcher]; tests wire a fixture fetcher backed by local files, so the
+ * whole engine runs offline and deterministically.
+ */
+fun interface ArtifactFetcher {
+    fun fetch(url: String): ByteArray?
+
+    /**
+     * Stream the resource at [url] directly into [dest], returning true if it was written and false when
+     * the resource is absent (404 / not carried by this repo). Used for large artifacts (jars/aars) so the
+     * bytes flow socket → disk instead of buffering the whole file in heap — a real difference on ART, where
+     * a dozen concurrent Compose-sized jars would otherwise be resident at once. The default buffers via
+     * [fetch] so fixture fetchers (which only implement [fetch]) keep working; [HttpArtifactFetcher] streams.
+     */
+    fun fetchTo(url: String, dest: String, onProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> }): Boolean {
+        val bytes = fetch(url) ?: return false
+        if (!writeFileAtomically(dest, bytes)) return false
+        onProgress(bytes.size.toLong(), bytes.size.toLong())
+        return true
+    }
+}
+
+/**
+ * The default [ArtifactFetcher] over whatever HTTP stack the platform has — [DepsHttp], which is
+ * `HttpURLConnection` on the JVM and ART and `NSURLSession` on iOS.
+ *
+ * Status mapping is deliberate: ONLY 404 maps to null ("this repo doesn't carry it" — the resolver falls
+ * through to the next repo and may negative-cache the miss). Every other non-2xx — INCLUDING 403 — throws,
+ * so the resolver treats it as a transient failure (logged with the URL, retriable, NOT negative-cached)
+ * instead of silently collapsing it into a "hard 404". A 403 is a repository REFUSING the request (WAF,
+ * geo/IP block, rate-limit), not evidence the artifact is absent; conflating it with 404 made a coordinate
+ * that plainly exists on Maven Central look unresolvable, with no clue in the logs as to why.
+ */
+class HttpArtifactFetcher(
+    connectTimeoutMs: Int = 15_000,
+    readTimeoutMs: Int = 30_000,
+    userAgent: String = "CodeAssist-deps/1.0",
+) : ArtifactFetcher {
+
+    private val http = DepsHttp(connectTimeoutMs, readTimeoutMs, userAgent)
+
+    override fun fetch(url: String): ByteArray? {
+        val reply = http.get(url)
+        return check(url, reply)?.let { reply.body }
+    }
+
+    override fun fetchTo(url: String, dest: String, onProgress: (bytesRead: Long, totalBytes: Long) -> Unit): Boolean {
+        // Pipe the response straight to disk — never hold the whole jar in heap — reporting bytes as they
+        // flow so the resolver can drive a real download bar. The total is -1 when the server sends no
+        // Content-Length (a chunked response); the callback then advances against an unknown total.
+        val reply = http.download(url, dest, onProgress)
+        return check(url, reply) != null
+    }
+
+    /**
+     * Null for an absent resource, Unit for one that was fetched; anything else throws.
+     *
+     * A reply that never reached a server ([HttpReply.error]) is an I/O failure, not an absence: the
+     * resolver must be free to retry it, and must not record a miss for a coordinate it never asked about.
+     */
+    private fun check(url: String, reply: HttpReply): Unit? = when {
+        reply.error != null -> throw DepsHttpException("GET $url failed: ${reply.error}")
+        reply.status == 404 -> null
+        reply.status in 200..299 -> Unit
+        // 403 = the repository REFUSED the request (WAF, geo/IP block, rate-limit) — a fetch FAILURE, not an
+        // absent artifact. Throwing marks it retriable instead of recording a bogus "hard 404" for a
+        // coordinate that actually exists.
+        reply.status == 403 ->
+            throw DepsHttpException("GET $url forbidden: HTTP 403 (repository blocked or rate-limited this request)")
+
+        else -> throw DepsHttpException("GET $url failed: HTTP ${reply.status}")
+    }
+}
+
+/** A fetch that did not produce an answer: no network, a timeout, or a status the caller cannot use. */
+class DepsHttpException(message: String) : RuntimeException(message)
+
+/**
+ * What one request produced.
+ *
+ * [status] is 0 when the request never reached a server, in which case [error] says why. The two are kept
+ * apart because the resolver treats them differently: a status the server chose may be a real 404 to
+ * remember, while "no network" is the ordinary case on a phone and must never be cached as absence.
+ */
+class HttpReply(
+    val status: Int,
+    val body: ByteArray? = null,
+    val error: String? = null,
+)
+
+/**
+ * The one HTTP call the resolver makes, and the only thing in this module a platform supplies itself.
+ *
+ * Everything above it — which URL, which repository order, what a 404 means, when to retry — is identical on
+ * a phone, a desktop and a simulator, so none of it is written twice. What differs is the socket:
+ * `HttpURLConnection` on the JVM and ART, `NSURLSession` on iOS. The same seam `:store-impl` already draws
+ * for Supabase, drawn again here rather than shared, because the two want different things of it (that one
+ * posts JSON and reads strings; this one streams binaries to disk) and a single client serving both would be
+ * the union of two feature sets neither needs.
+ *
+ * **Blocking on purpose.** The resolver runs its fetches on an IO dispatcher and bounds them with a
+ * semaphore, so this mirrors that rather than introducing a second concurrency model halfway down.
+ */
+expect class DepsHttp(connectTimeoutMs: Int, readTimeoutMs: Int, userAgent: String) {
+
+    /** GET [url], following redirects, and read the whole body. */
+    fun get(url: String): HttpReply
+
+    /**
+     * GET [url] and stream the body into the file at [dest], calling [onProgress] as bytes arrive.
+     *
+     * The reply's body is null: the point is that the bytes never accumulate in memory. [onProgress] is
+     * given the total from `Content-Length`, or -1 when the server sent none.
+     */
+    fun download(url: String, dest: String, onProgress: (bytesRead: Long, totalBytes: Long) -> Unit): HttpReply
+}

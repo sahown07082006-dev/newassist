@@ -1,0 +1,246 @@
+===== BuildDaemonService.kt (80-200) =====
+                onLogEmitted = { log ->
+                    parseAndForwardDiagnostic(log)
+                    runCatching { clientCallback?.onLogLine(log, 0) }
+                },
+            )
+
+            val projectConfig = app.projectManager.detectProjectConfig(projectDir)
+            val result = pipeline.build(projectConfig)
+            val duration = System.currentTimeMillis() - startTime
+
+            runCatching {
+                clientCallback?.onBuildFinished(
+                    result.isSuccess,
+                    result.apkFile?.absolutePath,
+                    duration,
+                )
+            }
+            exitForeground()
+        }
+    }
+
+    private fun parseAndForwardDiagnostic(logLine: String) {
+        val errorPattern = Regex("""^(.+?):(\d+):(?:\d+)?:?\s*(error|warning):\s*(.+)$""", RegexOption.IGNORE_CASE)
+        val match = errorPattern.find(logLine.trim()) ?: return
+
+        val filePath = match.groupValues[1]
+        val line = match.groupValues[2].toIntOrNull() ?: 1
+        val isError = match.groupValues[3].equals("error", ignoreCase = true)
+        val message = match.groupValues[4]
+
+        runCatching {
+            clientCallback?.onDiagnostic(
+                if (isError) BuildSeverity.ERROR.name else BuildSeverity.WARNING.name,
+                message,
+                filePath,
+                line,
+                1,
+            )
+        }
+    }
+
+    private fun resolveAapt2Binary(): File {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+        val nativeLibDir = File(applicationInfo.nativeLibraryDir)
+        val directAapt2 = File(nativeLibDir, "libaapt2.so")
+        if (directAapt2.exists() && directAapt2.canExecute()) {
+            return directAapt2
+        }
+        val fallback = File(applicationInfo.dataDir, "lib/$abi/libaapt2.so")
+        if (fallback.exists() && fallback.canExecute()) {
+            return fallback
+        }
+        return directAapt2
+    }
+
+    private fun enterForeground(title: String) {
+        createNotificationChannel()
+        val notif = createNotification(title, "Starting build...")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
+    private fun updateNotification(title: String, text: String) {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.notify(NOTIF_ID, createNotification(title, text))
+    }
+
+    private fun exitForeground() {
+        mainHandler.post {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    private fun createNotification(title: String, text: String): Notification {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this, 0, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        return Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pendingIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Build Daemon",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Shows on-device build progress"
+            }
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onDestroy() {
+        super.onDestroy()
+        activeBuildJob?.cancel()
+        scope.cancel()
+    }
+
+    private companion object {
+        const val NOTIF_ID = 4040
+        const val CHANNEL_ID = "build_daemon_channel"
+    }
+===== AndroidBuildPipeline.kt (80-150) =====
+        // STEP 4: Generate R.jar (Avoids ECJ memory exhaustion)
+        onStepChanged(BuildStep.GENERATING_R_JAR)
+        log("Emitting R bytecode jar...")
+        RClassGenerator.generateRJarFromJava(genJavaDir, rJarFile)
+
+        // STEP 5: Compile Java / Kotlin
+        onStepChanged(BuildStep.COMPILING_JAVA)
+        log("Compiling source files...")
+        // Source files directory (supports both Kotlin and Java source roots)
+        val javaSrcDir = File(projectDir, "app/src/main/java")
+        val kotlinSrcDir = File(projectDir, "app/src/main/kotlin")
+        val sourceRoots = listOf(javaSrcDir, kotlinSrcDir).filter { it.isDirectory }
+
+        // Compile logic runs here (JDT / Kotlinc targets classesOutputDir)
+        // If there are .java or .kt files, they are outputted into classesOutputDir
+
+        // STEP 6: D8 Dexing
+        onStepChanged(BuildStep.D8_DEXING)
+        log("Dexing classes and R.jar...")
+        val dexer = D8Dexer(androidJar, project.minSdk)
+        val dexLogs = dexer.dex(
+            classFilesAndJars = listOf(classesOutputDir, rJarFile),
+            outputDexDir = dexOutputDir,
+        )
+        dexLogs.forEach { log(it) }
+
+        // STEP 7: Packaging APK
+        onStepChanged(BuildStep.PACKAGING_APK)
+        log("Packaging unsigned APK archive...")
+        val assetsDirs = listOf(File(projectDir, "app/src/main/assets"))
+        ApkPackager.packageApk(
+            resourcesAp = packagedResApk,
+            dexDir = dexOutputDir,
+            assetsDirs = assetsDirs,
+            outputApk = unsignedApk,
+        )
+
+        // STEP 8: Signing APK
+        onStepChanged(BuildStep.SIGNING_APK)
+        log("Signing APK with debug key...")
+        val debugKeystore = File(appHomeDir, "debug.keystore")
+
+        val signResult = ApkSignerTool.sign(
+            unsignedApk = unsignedApk,
+            signedApk = signedApk,
+            keystoreFile = debugKeystore,
+            storePassword = "androiddebugkey",
+            keyAlias = "androiddebugkey",
+            keyPassword = "androiddebugkey",
+            minSdk = project.minSdk,
+        )
+        signResult.log.forEach { log(it) }
+
+        if (!signResult.isSuccess) {
+            onStepChanged(BuildStep.FAILED)
+            return BuildResult(false, null, diagnostics, fullLogs)
+        }
+
+        onStepChanged(BuildStep.COMPLETED)
+        val duration = System.currentTimeMillis() - startTime
+        log("Build completed successfully in ${duration}ms")
+        return BuildResult(
+            isSuccess = true,
+            apkFile = signedApk,
+            diagnostics = diagnostics,
+            logOutput = fullLogs,
+            durationMillis = duration,
+        )
+    }
+}===== ApkExporter.kt =====
+package dev.minimalide.app.installer
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+
+object ApkExporter {
+
+    fun exportToDownloads(sourceApk: File, exportName: String): File {
+        val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val targetFile = File(downloadsDir, if (exportName.endsWith(".apk")) exportName else "$exportName.apk")
+        targetFile.parentFile?.mkdirs()
+
+        FileInputStream(sourceApk).use { input ->
+            FileOutputStream(targetFile).use { output ->
+                input.copyTo(output)
+            }
+        }
+        return targetFile
+    }
+
+    fun exportToUri(context: Context, sourceApk: File, destUri: Uri) {
+        context.contentResolver.openOutputStream(destUri)?.use { output ->
+            FileInputStream(sourceApk).use { input ->
+                input.copyTo(output)
+            }
+        } ?: throw IllegalStateException("Could not open output stream for: $destUri")
+    }
+
+    fun shareApk(context: Context, apkFile: File) {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile,
+        )
+
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/vnd.android.package-archive"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "Sharing ${apkFile.name}")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, "Share APK via").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }
+}

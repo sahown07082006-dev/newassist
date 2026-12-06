@@ -1,0 +1,3 @@
+===== JdtBatchCompiler.kt =====
+===== KotlinJvmCompiler.kt =====
+===== ManifestMerger.kt =====

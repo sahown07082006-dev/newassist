@@ -54,24 +54,25 @@ class MinimalIdeApplication : Application() {
     }
 
     private fun bootstrapEnvironment() {
-        // 1. Extract android.jar (SDK platform classes + resources.arsc)
         if (!androidJarFile.exists() || androidJarFile.length() == 0L) {
             extractAssetToFile("android.jar", androidJarFile)
         }
 
-        // 2. Extract core-lambda-stubs.jar
         val lambdaStubs = File(appHomeDir, "core-lambda-stubs.jar")
         if (!lambdaStubs.exists()) {
             extractAssetToFile("core-lambda-stubs.jar", lambdaStubs)
         }
 
-        // 3. Extract default debug.keystore
+        val kotlinStdlib = File(appHomeDir, "kotlin-stdlib.jar")
+        if (!kotlinStdlib.exists() || kotlinStdlib.length() == 0L) {
+            extractAssetToFile("kotlin-stdlib.jar", kotlinStdlib)
+        }
+
         val debugKeystore = File(appHomeDir, "debug.keystore")
         if (!debugKeystore.exists()) {
             extractAssetToFile("debug.keystore", debugKeystore)
         }
 
-        // 4. Extract kotlinc-resources.zip to kotlinc-home & set system property
         val markerFile = File(kotlincHomeDir, ".extracted-marker")
         if (!markerFile.exists()) {
             val tmpZip = File(appHomeDir, "kotlinc-resources.tmp.zip")
@@ -83,7 +84,6 @@ class MinimalIdeApplication : Application() {
         }
         System.setProperty("kotlinc.art.home", kotlincHomeDir.absolutePath)
 
-        // 5. Extract pre-dexed kotlin-stdlib
         val predexDir = File(appHomeDir, "predexed").apply { mkdirs() }
         val stdlibDexZip = File(predexDir, "kotlin-stdlib.dex.zip")
         if (!stdlibDexZip.exists()) {
