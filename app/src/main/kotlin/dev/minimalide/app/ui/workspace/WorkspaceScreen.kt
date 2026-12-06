@@ -1,6 +1,7 @@
 package dev.minimalide.app.ui.workspace
 
-import dev.minimalide.app.daemon.BuildConsoleState
+import dev.minimalide.app.installer.ApkInstaller
+import java.io.File
 
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.animation.AnimatedVisibility
@@ -38,6 +39,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,6 +84,8 @@ fun WorkspaceScreen(
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val buildState by viewModel.buildDaemonClient.consoleState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(projectPath) {
@@ -409,16 +414,15 @@ fun WorkspaceScreen(
 
     if (viewModel.showBuildConsole) {
     BuildConsoleSheet(
-        state = BuildConsoleState(
-            isBuilding = viewModel.isBuilding,
-            logs = viewModel.buildLogs,
-        ),
+        state = buildState,
         onDismiss = { viewModel.setBuildConsoleVisible(false) },
         onNavigateToError = { file, _ ->
             viewModel.openFile(file.absolutePath)
             viewModel.setBuildConsoleVisible(false)
         },
-        onInstallApk = { },
+        onInstallApk = { apkPath ->
+            runCatching { ApkInstaller.installApk(context, File(apkPath)) }
+        },
         onSaveApk = { },
     )
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.minimalide.app.MinimalIdeApplication
+import dev.minimalide.app.daemon.BuildDaemonClient
 import dev.minimalide.app.ui.workspace.editor.EditorSession
 import dev.minimalide.app.ui.workspace.editor.EditorTabState
 import dev.minimalide.app.ui.workspace.editor.languageFor
@@ -25,6 +26,16 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val app = application as MinimalIdeApplication
     private val projectManager = app.projectManager
+    val buildDaemonClient = BuildDaemonClient(app)
+
+    init {
+        buildDaemonClient.bind()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        buildDaemonClient.unbind()
+    }
 
     var projectConfig by mutableStateOf<ProjectConfig?>(null)
         private set
@@ -355,11 +366,14 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun triggerBuildShell() {
+        val rootPath = projectConfig?.rootPath ?: loadedProjectPath
+        if (rootPath.isNullOrBlank()) {
+            bannerMessage = "No project loaded"
+            return
+        }
         saveAllFiles {
             showBuildConsole = true
-            buildLogs.clear()
-            buildLogs.add("[Phase 4 Pending] Build pipeline wiring is scheduled for Phase 4.")
-            buildLogs.add("Project: ${projectConfig?.name ?: "-"} (${projectConfig?.packageName ?: "-"})")
+            buildDaemonClient.startBuild(rootPath)
         }
     }
 

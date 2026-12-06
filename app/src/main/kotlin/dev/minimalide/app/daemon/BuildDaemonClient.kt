@@ -31,6 +31,7 @@ class BuildDaemonClient(private val context: Context) {
 
     private var daemonService: IBuildDaemon? = null
     private var isBound = false
+    private var pendingProjectPath: String? = null
 
     private val _consoleState = MutableStateFlow(BuildConsoleState())
     val consoleState: StateFlow<BuildConsoleState> = _consoleState.asStateFlow()
@@ -84,6 +85,19 @@ class BuildDaemonClient(private val context: Context) {
             daemonService = IBuildDaemon.Stub.asInterface(service)
             runCatching {
                 daemonService?.registerCallback(callback)
+                val pending = pendingProjectPath
+                if (pending != null) {
+                    pendingProjectPath = null
+                    daemonService?.runBuild(pending)
+                }
+            }.onFailure { e ->
+                _consoleState.update {
+                    it.copy(
+                        isBuilding = false,
+                        isSuccess = false,
+                        logs = it.logs + "Failed to start build: ${e.message}",
+                    )
+                }
             }
         }
 
@@ -93,7 +107,7 @@ class BuildDaemonClient(private val context: Context) {
                 it.copy(
                     isBuilding = false,
                     isSuccess = false,
-                    logs = it.logs + "Build process was terminated unexpectedly (Likely out of memory)."
+                    logs = it.logs + "Build process was terminated unexpectedly (Likely out of memory).",
                 )
             }
         }
@@ -117,23 +131,27 @@ class BuildDaemonClient(private val context: Context) {
 
     fun startBuild(projectPath: String) {
         _consoleState.value = BuildConsoleState(isBuilding = true)
-        if (daemonService == null) {
+        val service = daemonService
+        if (service == null) {
+            pendingProjectPath = projectPath
             bind()
+            return
         }
         runCatching {
-            daemonService?.runBuild(projectPath)
+            service.runBuild(projectPath)
         }.onFailure { e ->
             _consoleState.update {
                 it.copy(
                     isBuilding = false,
                     isSuccess = false,
-                    logs = listOf("Failed to connect to build daemon: ${e.message}")
+                    logs = listOf("Failed to connect to build daemon: ${e.message}"),
                 )
             }
         }
     }
 
     fun stopBuild() {
+        pendingProjectPath = null
         runCatching { daemonService?.stopBuild() }
         _consoleState.update { it.copy(isBuilding = false) }
     }

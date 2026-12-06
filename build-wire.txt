@@ -1,0 +1,306 @@
+===== WorkspaceScreen.kt build button =====
+1-package dev.minimalide.app.ui.workspace
+2-
+3:import dev.minimalide.app.daemon.BuildConsoleState
+4-
+5-import androidx.compose.ui.graphics.vector.path
+6-import androidx.compose.animation.AnimatedVisibility
+7-import androidx.compose.foundation.background
+8-import androidx.compose.foundation.layout.Arrangement
+--
+47-import androidx.compose.ui.Alignment
+48-import androidx.compose.ui.Modifier
+49-import androidx.compose.ui.graphics.Color
+50-import androidx.compose.ui.graphics.SolidColor
+51-import androidx.compose.ui.graphics.vector.ImageVector
+52:import androidx.compose.ui.graphics.vector.PathBuilder
+53-import androidx.compose.ui.graphics.vector.path
+54-import androidx.compose.ui.text.TextRange
+55-import androidx.compose.ui.text.style.TextOverflow
+56-import androidx.compose.ui.unit.dp
+57-import androidx.lifecycle.viewmodel.compose.viewModel
+58-import dev.minimalide.app.ui.design.components.IdeIcons
+59-import dev.minimalide.app.ui.design.components.PrimaryActionButton
+60-import dev.minimalide.app.ui.design.theme.LocalSyntaxColors
+61:import dev.minimalide.app.ui.workspace.build.BuildConsoleSheet
+62-import dev.minimalide.app.ui.workspace.editor.CodeEditor
+63-import dev.minimalide.app.ui.workspace.editor.EditorTabsStrip
+64-import dev.minimalide.app.ui.workspace.editor.FindOptions
+65-import dev.minimalide.app.ui.workspace.editor.FindReplaceBar
+66-import dev.minimalide.app.ui.workspace.editor.SymbolAction
+--
+148-                packageName = viewModel.projectConfig?.packageName.orEmpty(),
+149-                rootNode = viewModel.fileTree,
+150-                expandedPaths = viewModel.expandedPaths,
+151-                activeFilePath = viewModel.activeTabPath,
+152-                dirtyFilePaths = dirtyPaths,
+153:                showBuildDir = viewModel.showBuildDir,
+154:                onToggleShowBuildDir = viewModel::toggleShowBuildDir,
+155-                onToggleExpand = viewModel::toggleDirectory,
+156-                onOpenFile = { node ->
+157-                    viewModel.openFile(node.path)
+158-                    scope.launch { drawerState.close() }
+159-                },
+--
+231-                            }
+232-                            IconButton(onClick = viewModel::toggleFindReplace) {
+233-                                Icon(WorkspaceIcons.Search, contentDescription = "Find and Replace")
+234-                            }
+235-                        }
+236:                        IconButton(onClick = { viewModel.setBuildConsoleVisible(true) }) {
+237:                            Icon(IdeIcons.Terminal, contentDescription = "Build Console")
+238-                        }
+239:                        IconButton(onClick = viewModel::triggerBuildShell) {
+240-                            Icon(
+241-                                imageVector = IdeIcons.Play,
+242:                                contentDescription = "Build & Run",
+243-                                tint = MaterialTheme.colorScheme.primary,
+244-                            )
+245-                        }
+246-                        IconButton(onClick = onNavigateHome) {
+247-                            Icon(IdeIcons.Close, contentDescription = "Exit Workspace")
+--
+405-                }
+406-            },
+407-        )
+408-    }
+409-
+410:    if (viewModel.showBuildConsole) {
+411:    BuildConsoleSheet(
+412:        state = BuildConsoleState(
+413:            isBuilding = viewModel.isBuilding,
+414:            logs = viewModel.buildLogs,
+415-        ),
+416:        onDismiss = { viewModel.setBuildConsoleVisible(false) },
+417-        onNavigateToError = { file, _ ->
+418-            viewModel.openFile(file.absolutePath)
+419:            viewModel.setBuildConsoleVisible(false)
+420-        },
+421-        onInstallApk = { },
+422-        onSaveApk = { },
+423-    )
+424-}
+--
+528-            curveTo(11.99f, 5f, 14f, 7.01f, 14f, 9.5f)
+529-            curveTo(14f, 11.99f, 11.99f, 14f, 9.5f, 14f); close()
+530-        }
+531-    }
+532-
+533:    private fun vector(name: String, block: PathBuilder.() -> Unit): ImageVector =
+534:        ImageVector.Builder(
+535-            name = name,
+536-            defaultWidth = 24.dp,
+537-            defaultHeight = 24.dp,
+538-            viewportWidth = 24f,
+539-            viewportHeight = 24f,
+540:        ).path(fill = SolidColor(Color.Black), pathBuilder = block).build()
+541-}
+===== WorkspaceViewModel.kt (340-385) =====
+                bannerMessage = err.message ?: "Delete failed"
+            }
+        }
+    }
+
+    fun toggleFindReplace() {
+        showFindReplace = !showFindReplace
+    }
+
+    fun closeFindReplace() {
+        showFindReplace = false
+    }
+
+    fun setBuildConsoleVisible(visible: Boolean) {
+        showBuildConsole = visible
+    }
+
+    fun triggerBuildShell() {
+        saveAllFiles {
+            showBuildConsole = true
+            buildLogs.clear()
+            buildLogs.add("[Phase 4 Pending] Build pipeline wiring is scheduled for Phase 4.")
+            buildLogs.add("Project: ${projectConfig?.name ?: "-"} (${projectConfig?.packageName ?: "-"})")
+        }
+    }
+
+    fun clearBanner() {
+        bannerMessage = null
+    }
+
+    private fun updateTabsAfterRename(oldPath: String, newPath: String, newName: String, isDir: Boolean) {
+        for (i in openTabs.indices) {
+            val tab = openTabs[i]
+            if (!isDir && tab.filePath == oldPath) {
+                openTabs[i] = EditorTabState(newPath, newName, tab.session)
+                if (activeTabPath == oldPath) activeTabPath = newPath
+            } else if (isDir && tab.filePath.startsWith("$oldPath${File.separator}")) {
+                val updatedPath = newPath + tab.filePath.removePrefix(oldPath)
+                openTabs[i] = EditorTabState(updatedPath, tab.fileName, tab.session)
+                if (activeTabPath == tab.filePath) activeTabPath = updatedPath
+            }
+        }
+    }
+
+    private fun buildStarterContent(parentDir: File, fileName: String): String {
+        val pkg = inferPackageFromDir(parentDir)
+===== BuildDaemonService.kt (1-80) =====
+package dev.minimalide.app.daemon
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Process
+import dev.minimalide.app.MainActivity
+import dev.minimalide.app.MinimalIdeApplication
+import dev.minimalide.engine.build.AndroidBuildPipeline
+import dev.minimalide.engine.build.BuildDiagnostic
+import dev.minimalide.engine.build.BuildSeverity
+import dev.minimalide.engine.build.BuildStep
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+
+class BuildDaemonService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val buildMutex = Mutex()
+    private var activeBuildJob: Job? = null
+
+    @Volatile
+    private var clientCallback: IBuildCallback? = null
+
+    private val binder = object : IBuildDaemon.Stub() {
+        override fun getPid(): Int = Process.myPid()
+
+        override fun registerCallback(callback: IBuildCallback?) {
+            clientCallback = callback
+        }
+
+        override fun unregisterCallback() {
+            clientCallback = null
+        }
+
+        override fun runBuild(projectRootPath: String?) {
+            projectRootPath ?: return
+            scope.launch {
+                buildMutex.withLock {
+                    executeBuild(File(projectRootPath))
+                }
+            }
+        }
+
+        override fun stopBuild() {
+            activeBuildJob?.cancel()
+            exitForeground()
+        }
+    }
+
+    private fun executeBuild(projectDir: File) {
+        enterForeground("Building ${projectDir.name}")
+        val app = MinimalIdeApplication.instance
+        val startTime = System.currentTimeMillis()
+
+        activeBuildJob = scope.launch {
+            val pipeline = AndroidBuildPipeline(
+                appHomeDir = app.appHomeDir,
+                aapt2Binary = resolveAapt2Binary(),
+                onStepChanged = { step ->
+                    updateNotification("Building ${projectDir.name}", step.label)
+                    runCatching { clientCallback?.onStepChanged(step.label) }
+                },
+                onLogEmitted = { log ->
+===== AndroidBuildPipeline.kt (1-80) =====
+package dev.minimalide.engine.build
+
+import dev.minimalide.engine.model.ProjectConfig
+import java.io.File
+
+class AndroidBuildPipeline(
+    private val appHomeDir: File,
+    private val aapt2Binary: File,
+    private val onStepChanged: (BuildStep) -> Unit,
+    private val onLogEmitted: (String) -> Unit,
+) {
+    private val aapt2Runner = Aapt2Runner(aapt2Binary)
+
+    fun build(project: ProjectConfig): BuildResult {
+        val startTime = System.currentTimeMillis()
+        val projectDir = File(project.rootPath)
+        val buildDir = File(projectDir, "app/build").apply { mkdirs() }
+        val intermediates = File(buildDir, "intermediates").apply { mkdirs() }
+        val outputsDir = File(buildDir, "outputs/apk").apply { mkdirs() }
+
+        val androidJar = File(appHomeDir, "android.jar")
+        val mergedResDir = File(intermediates, "merged-res")
+        val compiledResDir = File(intermediates, "compiled-res")
+        val genJavaDir = File(intermediates, "gen")
+        val rJarFile = File(intermediates, "R.jar")
+        val packagedResApk = File(intermediates, "resources.ap_")
+        val classesOutputDir = File(intermediates, "classes").apply { mkdirs() }
+        val dexOutputDir = File(intermediates, "dex")
+        val unsignedApk = File(outputsDir, "${project.name}-unsigned.apk")
+        val signedApk = File(outputsDir, "${project.name}-debug.apk")
+
+        val diagnostics = mutableListOf<BuildDiagnostic>()
+        val fullLogs = mutableListOf<String>()
+
+        fun log(msg: String) {
+            fullLogs.add(msg)
+            onLogEmitted(msg)
+        }
+
+        // STEP 1: Merge Resources
+        onStepChanged(BuildStep.MERGING_RESOURCES)
+        log("Merging resources...")
+        val rawResDirs = listOf(File(projectDir, "app/src/main/res"))
+        ResourceMerger.merge(rawResDirs, mergedResDir)
+
+        // STEP 2: AAPT2 Compile
+        onStepChanged(BuildStep.AAPT2_COMPILE)
+        log("Compiling resources via AAPT2...")
+        val compileResult = aapt2Runner.compile(listOf(mergedResDir), compiledResDir)
+        compileResult.log.forEach { log(it) }
+        if (!compileResult.isSuccess) {
+            onStepChanged(BuildStep.FAILED)
+            return BuildResult(false, null, diagnostics, fullLogs)
+        }
+
+        // STEP 3: AAPT2 Link
+        onStepChanged(BuildStep.AAPT2_LINK)
+        log("Linking resources & creating resources.ap_...")
+        val manifestFile = File(projectDir, "app/src/main/AndroidManifest.xml")
+        val compiledArchives = compiledResDir.listFiles()?.filter {
+            it.extension == "flat" || it.extension == "zip"
+        } ?: emptyList()
+
+        val linkResult = aapt2Runner.link(
+            compiledResArchives = compiledArchives,
+            manifestFile = manifestFile,
+            androidJar = androidJar,
+            packageName = project.packageName,
+            minSdk = project.minSdk,
+            targetSdk = project.targetSdk,
+            genJavaDir = genJavaDir,
+            outputApk = packagedResApk,
+        )
+        linkResult.log.forEach { log(it) }
+        if (!linkResult.isSuccess) {
+            onStepChanged(BuildStep.FAILED)
+            return BuildResult(false, null, diagnostics, fullLogs)
+        }
+
+        // STEP 4: Generate R.jar (Avoids ECJ memory exhaustion)

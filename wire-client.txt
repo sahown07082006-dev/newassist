@@ -1,0 +1,360 @@
+===== BuildDaemonClient.kt =====
+package dev.minimalide.app.daemon
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import dev.minimalide.engine.build.BuildDiagnostic
+import dev.minimalide.engine.build.BuildSeverity
+import dev.minimalide.engine.build.BuildStep
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+
+data class BuildConsoleState(
+    val isBuilding: Boolean = false,
+    val currentStep: BuildStep = BuildStep.INITIALIZING,
+    val logs: List<String> = emptyList(),
+    val diagnostics: List<BuildDiagnostic> = emptyList(),
+    val lastApkPath: String? = null,
+    val isSuccess: Boolean? = null,
+    val durationMs: Long = 0L,
+)
+
+class BuildDaemonClient(private val context: Context) {
+
+    private var daemonService: IBuildDaemon? = null
+    private var isBound = false
+
+    private val _consoleState = MutableStateFlow(BuildConsoleState())
+    val consoleState: StateFlow<BuildConsoleState> = _consoleState.asStateFlow()
+
+    private val _onNavigateToFile = MutableSharedFlow<Pair<File, Int>>()
+    val onNavigateToFile: SharedFlow<Pair<File, Int>> = _onNavigateToFile.asSharedFlow()
+
+    private val callback = object : IBuildCallback.Stub() {
+        override fun onStatusChanged(status: String?, elapsedMs: Long) {
+            // Optional telemetry hook
+        }
+
+        override fun onStepChanged(stepLabel: String?) {
+            val step = BuildStep.entries.firstOrNull { it.label == stepLabel } ?: BuildStep.INITIALIZING
+            _consoleState.update { it.copy(currentStep = step) }
+        }
+
+        override fun onLogLine(message: String?, level: Int) {
+            message?.let { line ->
+                _consoleState.update { it.copy(logs = it.logs + line) }
+            }
+        }
+
+        override fun onDiagnostic(severity: String?, message: String?, filePath: String?, line: Int, column: Int) {
+            val diag = BuildDiagnostic(
+                severity = BuildSeverity.entries.firstOrNull { it.name == severity } ?: BuildSeverity.INFO,
+                message = message.orEmpty(),
+                sourceTool = "build",
+                file = filePath?.let { File(it) },
+                line = line,
+                column = column,
+            )
+            _consoleState.update { it.copy(diagnostics = it.diagnostics + diag) }
+        }
+
+        override fun onBuildFinished(success: Boolean, apkPath: String?, durationMs: Long) {
+            _consoleState.update {
+                it.copy(
+                    isBuilding = false,
+                    isSuccess = success,
+                    lastApkPath = apkPath,
+                    durationMs = durationMs,
+                    currentStep = if (success) BuildStep.COMPLETED else BuildStep.FAILED,
+                )
+            }
+        }
+    }
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            daemonService = IBuildDaemon.Stub.asInterface(service)
+            runCatching {
+                daemonService?.registerCallback(callback)
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            daemonService = null
+            _consoleState.update {
+                it.copy(
+                    isBuilding = false,
+                    isSuccess = false,
+                    logs = it.logs + "Build process was terminated unexpectedly (Likely out of memory)."
+                )
+            }
+        }
+    }
+
+    fun bind() {
+        if (!isBound) {
+            val intent = Intent(context, BuildDaemonService::class.java)
+            isBound = context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+        }
+    }
+
+    fun unbind() {
+        if (isBound) {
+            runCatching { daemonService?.unregisterCallback() }
+            context.unbindService(serviceConnection)
+            daemonService = null
+            isBound = false
+        }
+    }
+
+    fun startBuild(projectPath: String) {
+        _consoleState.value = BuildConsoleState(isBuilding = true)
+        if (daemonService == null) {
+            bind()
+        }
+        runCatching {
+            daemonService?.runBuild(projectPath)
+        }.onFailure { e ->
+            _consoleState.update {
+                it.copy(
+                    isBuilding = false,
+                    isSuccess = false,
+                    logs = listOf("Failed to connect to build daemon: ${e.message}")
+                )
+            }
+        }
+    }
+
+    fun stopBuild() {
+        runCatching { daemonService?.stopBuild() }
+        _consoleState.update { it.copy(isBuilding = false) }
+    }
+
+    suspend fun emitNavigateToFile(file: File, line: Int) {
+        _onNavigateToFile.emit(file to line)
+    }
+}===== MinimalIdeApplication.kt =====
+package dev.minimalide.app
+
+import android.app.Application
+import android.content.Context
+import dev.minimalide.engine.model.RecentProjectsStore
+import dev.minimalide.engine.project.ProjectManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipFile
+
+class MinimalIdeApplication : Application() {
+
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    lateinit var projectManager: ProjectManager
+        private set
+
+    lateinit var appHomeDir: File
+        private set
+
+    lateinit var kotlincHomeDir: File
+        private set
+
+    lateinit var androidJarFile: File
+        private set
+
+    private val _isEnvironmentReady = MutableStateFlow(false)
+    val isEnvironmentReady: StateFlow<Boolean> = _isEnvironmentReady.asStateFlow()
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+
+        val baseDir = getExternalFilesDir(null) ?: filesDir
+        appHomeDir = File(baseDir, "minimalide").apply { mkdirs() }
+        kotlincHomeDir = File(appHomeDir, "kotlinc-home")
+        androidJarFile = File(appHomeDir, "android.jar")
+
+        val projectsDir = File(appHomeDir, "projects").apply { mkdirs() }
+        val recentStore = RecentProjectsStore(File(appHomeDir, "recent-projects.json"))
+        projectManager = ProjectManager(projectsDir, recentStore)
+
+        applicationScope.launch {
+            bootstrapEnvironment()
+            _isEnvironmentReady.value = true
+        }
+    }
+
+    private fun bootstrapEnvironment() {
+        // 1. Extract android.jar (SDK platform classes + resources.arsc)
+        if (!androidJarFile.exists() || androidJarFile.length() == 0L) {
+            extractAssetToFile("android.jar", androidJarFile)
+        }
+
+        // 2. Extract core-lambda-stubs.jar
+        val lambdaStubs = File(appHomeDir, "core-lambda-stubs.jar")
+        if (!lambdaStubs.exists()) {
+            extractAssetToFile("core-lambda-stubs.jar", lambdaStubs)
+        }
+
+        // 3. Extract default debug.keystore
+        val debugKeystore = File(appHomeDir, "debug.keystore")
+        if (!debugKeystore.exists()) {
+            extractAssetToFile("debug.keystore", debugKeystore)
+        }
+
+        // 4. Extract kotlinc-resources.zip to kotlinc-home & set system property
+        val markerFile = File(kotlincHomeDir, ".extracted-marker")
+        if (!markerFile.exists()) {
+            val tmpZip = File(appHomeDir, "kotlinc-resources.tmp.zip")
+            if (extractAssetToFile("kotlinc-resources.zip", tmpZip)) {
+                unzip(tmpZip, kotlincHomeDir)
+                tmpZip.delete()
+                markerFile.writeText("ok")
+            }
+        }
+        System.setProperty("kotlinc.art.home", kotlincHomeDir.absolutePath)
+
+        // 5. Extract pre-dexed kotlin-stdlib
+        val predexDir = File(appHomeDir, "predexed").apply { mkdirs() }
+        val stdlibDexZip = File(predexDir, "kotlin-stdlib.dex.zip")
+        if (!stdlibDexZip.exists()) {
+            extractAssetToFile("predexed/kotlin-stdlib.dex.zip", stdlibDexZip)
+        }
+    }
+
+    private fun extractAssetToFile(assetPath: String, destFile: File): Boolean {
+        return runCatching {
+            assets.open(assetPath).use { input ->
+                destFile.parentFile?.mkdirs()
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun unzip(zipFile: File, destDir: File) {
+        destDir.mkdirs()
+        ZipFile(zipFile).use { zip ->
+            for (entry in zip.entries()) {
+                val outFile = File(destDir, entry.name)
+                if (entry.isDirectory) {
+                    outFile.mkdirs()
+                } else {
+                    outFile.parentFile?.mkdirs()
+                    zip.getInputStream(entry).use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        lateinit var instance: MinimalIdeApplication
+            private set
+
+        fun get(context: Context): MinimalIdeApplication =
+            context.applicationContext as MinimalIdeApplication
+    }
+}===== ApkInstaller.kt =====
+package dev.minimalide.app.installer
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileInputStream
+
+object ApkInstaller {
+
+    fun installApk(context: Context, apkFile: File) {
+        require(apkFile.exists() && apkFile.isFile) { "APK file does not exist: ${apkFile.absolutePath}" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            val intent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            return
+        }
+
+        runCatching {
+            installViaPackageInstaller(context, apkFile)
+        }.onFailure {
+            installViaIntentFallback(context, apkFile)
+        }
+    }
+
+    private fun installViaPackageInstaller(context: Context, apkFile: File) {
+        val packageInstaller = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val sessionId = packageInstaller.createSession(params)
+        val session = packageInstaller.openSession(sessionId)
+
+        session.use { s ->
+            s.openWrite("package", 0, apkFile.length()).use { out ->
+                FileInputStream(apkFile).use { input ->
+                    input.copyTo(out)
+                }
+                s.fsync(out)
+            }
+
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                setPackage(context.packageName)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                sessionId,
+                intent,
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            s.commit(pendingIntent.intentSender)
+        }
+    }
+
+    private fun installViaIntentFallback(context: Context, apkFile: File) {
+        val contentUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile,
+        )
+
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun launchInstalledPackage(context: Context, packageName: String) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+        }
+    }
+}
