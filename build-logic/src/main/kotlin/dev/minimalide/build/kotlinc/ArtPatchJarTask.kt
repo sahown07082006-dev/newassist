@@ -59,8 +59,10 @@ abstract class ArtPatchJarTask : DefaultTask() {
                     put(entry.name, patched)
                 }
             }
-            shims.asFileTree.visit {
-                if (!isDirectory) put(relativePath.pathString, file.readBytes())
+            shims.asFileTree.visit { details ->
+                if (!details.isDirectory) {
+                    put(details.relativePath.pathString, details.file.readBytes())
+                }
             }
         }
         logger.lifecycle("$name: $rewritten class(es) rewritten, ${shims.asFileTree.files.size} shim class file(s) added")

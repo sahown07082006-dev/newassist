@@ -1,5 +1,7 @@
 package dev.minimalide.build.kotlinc.passes
 
+import dev.minimalide.build.kotlinc.ArtPatchPass
+
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
